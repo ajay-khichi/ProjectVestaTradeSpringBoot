@@ -9,6 +9,7 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.servlet.ModelAndView;
 
 import com.ignishers.daoimpl.CustomerDaoImpl;
@@ -59,6 +60,12 @@ public class LoginController {
             session.invalidate();
         }
         return "redirect:/index";
+    }
+
+    @GetMapping("/health")
+    @ResponseBody
+    public String health() {
+        return "OK";
     }
 
     @GetMapping({"/", "/index"})

@@ -158,6 +158,7 @@ public class DataSeeder implements ApplicationRunner {
 
     private void seedMissingPriceHistory() {
         Iterable<Stock> stocks = stockRepository.findAll();
+        java.util.List<StockPriceHistory> batch = new java.util.ArrayList<>();
         for (Stock stock : stocks) {
             if (priceHistoryRepository.countByStockSymbol(stock.getSymbol()) >= 2) {
                 continue;
@@ -182,8 +183,11 @@ public class DataSeeder implements ApplicationRunner {
                 BigDecimal pointPrice = BigDecimal.valueOf(Math.max(1.0, base + jitter))
                         .setScale(2, RoundingMode.HALF_UP);
                 LocalDateTime ts = now.minusHours((long) (points - 1 - i) * 2);
-                priceHistoryRepository.save(new StockPriceHistory(stock.getSymbol(), pointPrice, ts));
+                batch.add(new StockPriceHistory(stock.getSymbol(), pointPrice, ts));
             }
+        }
+        if (!batch.isEmpty()) {
+            priceHistoryRepository.saveAll(batch);
         }
     }
 }
