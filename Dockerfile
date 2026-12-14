@@ -22,4 +22,4 @@ ENV PORT=10000
 EXPOSE 10000
 
 # Memory & startup tuned for Render Free Tier (512 MB RAM, 0.1 vCPU)
-ENTRYPOINT ["sh", "-c", "java -Xms128m -Xmx360m -Djava.security.egd=file:/dev/./urandom -Dserver.address=0.0.0.0 -Dserver.port=${PORT} -jar /app/app.war"]
+ENTRYPOINT ["sh", "-c", "java -Xms128m -Xmx360m -XX:TieredStopAtLevel=1 -Djava.security.egd=file:/dev/./urandom -Dserver.address=0.0.0.0 -Dserver.port=${PORT} -jar /app/app.war"]
