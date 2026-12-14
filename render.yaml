@@ -12,15 +12,21 @@ services:
         value: "true"
       - key: MAIL_ENABLED
         value: "true"
+      - key: MAIL_HOST
+        value: smtp-relay.brevo.com
+      - key: MAIL_PORT
+        value: "587"
+      - key: SENDER_EMAIL
+        value: notifications@vestatrade.ignishers.in
       - key: DB_URL
         sync: false
       - key: DB_USERNAME
         sync: false
       - key: DB_PASSWORD
         sync: false
-      - key: SENDER_EMAIL
+      - key: MAIL_USERNAME
         sync: false
-      - key: GMAIL_APP_PASSWORD
+      - key: MAIL_PASSWORD
         sync: false
       - key: RAZORPAY_KEY_ID
         sync: false
