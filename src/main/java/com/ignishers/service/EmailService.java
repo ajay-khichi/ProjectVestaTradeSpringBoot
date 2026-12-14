@@ -1,7 +1,14 @@
 package com.ignishers.service;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.Properties;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -21,16 +28,25 @@ import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 
 /**
- * Asynchronous, fault-tolerant email notification service configured via .env / properties.
- * Mail failures are logged and never interrupt core trading or authentication flows.
+ * Asynchronous, fault-tolerant email notification service configured via .env / environment variables.
+ * Uses Brevo HTTPS REST API (port 443) when BREVO_API_KEY is configured (works on Render Free Tier
+ * where outbound SMTP ports are blocked), and falls back to standard SMTP for local development.
  */
 @Service
 public class EmailService {
 
     private static final Logger log = LoggerFactory.getLogger(EmailService.class);
+    private static final URI BREVO_API_URI = URI.create("https://api.brevo.com/v3/smtp/email");
+
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(10))
+            .build();
 
     @Value("${app.mail.enabled:true}")
     private boolean mailEnabled;
+
+    @Value("${app.mail.brevo-api-key:}")
+    private String rawBrevoApiKey;
 
     @Value("${app.mail.host:smtp.gmail.com}")
     private String smtpHost;
@@ -67,21 +83,74 @@ public class EmailService {
             log.debug("Email sending disabled (MAIL_ENABLED=false). Skipping '{}' to {}", subject, toEmail);
             return;
         }
+        if (toEmail == null || toEmail.isBlank() || toEmail.endsWith(".demo")) {
+            log.debug("Skipping email '{}' for demo/blank recipient: {}", subject, toEmail);
+            return;
+        }
+
         String sender = clean(rawSenderEmail);
+        String cc = clean(rawCcEmail);
+        String brevoApiKey = clean(rawBrevoApiKey);
+        String wrappedHtml = wrapTemplate(subject, htmlBody);
+
+        if (!brevoApiKey.isEmpty()) {
+            sendViaBrevoApi(brevoApiKey, sender, toEmail, cc, subject, wrappedHtml);
+            return;
+        }
+
+        sendViaSmtp(sender, toEmail, cc, subject, wrappedHtml);
+    }
+
+    private void sendViaBrevoApi(String apiKey, String sender, String toEmail, String cc,
+                                 String subject, String htmlContent) {
+        if (sender.isEmpty()) {
+            log.warn("SENDER_EMAIL is missing. Cannot send '{}' via Brevo API.", subject);
+            return;
+        }
+        try {
+            JSONObject payload = new JSONObject();
+            payload.put("sender", new JSONObject()
+                    .put("name", "VestaTrade")
+                    .put("email", sender));
+            payload.put("to", new JSONArray()
+                    .put(new JSONObject().put("email", toEmail)));
+            if (!cc.isEmpty()) {
+                payload.put("cc", new JSONArray()
+                        .put(new JSONObject().put("email", cc)));
+            }
+            payload.put("subject", subject);
+            payload.put("htmlContent", htmlContent);
+
+            HttpRequest request = HttpRequest.newBuilder(BREVO_API_URI)
+                    .timeout(Duration.ofSeconds(10))
+                    .header("accept", "application/json")
+                    .header("content-type", "application/json")
+                    .header("api-key", apiKey)
+                    .POST(HttpRequest.BodyPublishers.ofString(payload.toString()))
+                    .build();
+
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() >= 200 && response.statusCode() < 300) {
+                log.info("Sent email '{}' to {} via Brevo HTTPS API", subject, toEmail);
+            } else {
+                log.error("Brevo API failed ({}) for '{}' to {}: {}",
+                        response.statusCode(), subject, toEmail, response.body());
+            }
+        } catch (Exception e) {
+            log.error("Failed to send email '{}' to {} via Brevo API: {}", subject, toEmail, e.getMessage());
+        }
+    }
+
+    private void sendViaSmtp(String sender, String toEmail, String cc, String subject, String htmlContent) {
         String smtpUser = clean(rawSmtpUsername);
         if (smtpUser.isEmpty()) {
             smtpUser = sender;
         }
         String password = clean(rawAppPassword);
-        String cc = clean(rawCcEmail);
 
         if (sender.isEmpty() || smtpUser.isEmpty() || password.isEmpty()) {
-            log.warn("Email not configured (SENDER_EMAIL, MAIL_USERNAME, or MAIL_PASSWORD/GMAIL_APP_PASSWORD missing). Skipping '{}' to {}",
+            log.warn("Email not configured (set BREVO_API_KEY or SMTP credentials). Skipping '{}' to {}",
                     subject, toEmail);
-            return;
-        }
-        if (toEmail == null || toEmail.isBlank() || toEmail.endsWith(".demo")) {
-            log.debug("Skipping email '{}' for demo/blank recipient: {}", subject, toEmail);
             return;
         }
 
@@ -111,11 +180,11 @@ public class EmailService {
                 message.setRecipients(Message.RecipientType.CC, InternetAddress.parse(cc));
             }
             message.setSubject(subject);
-            message.setContent(wrapTemplate(subject, htmlBody), "text/html; charset=UTF-8");
+            message.setContent(htmlContent, "text/html; charset=UTF-8");
             Transport.send(message);
-            log.info("Sent email '{}' to {}", subject, toEmail);
+            log.info("Sent email '{}' to {} via SMTP", subject, toEmail);
         } catch (Exception e) {
-            log.error("Failed to send email '{}' to {}: {}", subject, toEmail, e.getMessage());
+            log.error("Failed to send email '{}' to {} via SMTP: {}", subject, toEmail, e.getMessage());
         }
     }
 
