@@ -38,14 +38,13 @@ public class StockDaoImpl implements StockDao {
     @Transactional
     public boolean updateStock(Stock stock) {
         try {
-        	Optional<Stock> op =  sRepository.findById(stock.getSymbol());
-        	if(op.isPresent()) {
-        		sRepository.save(stock);
-            	return true;
-        	}
-        	return false;
+            if (stock != null && stock.getSymbol() != null && !stock.getSymbol().isBlank()) {
+                sRepository.save(stock);
+                return true;
+            }
+            return false;
         } catch (Exception e) {
-        	e.printStackTrace();
+            e.printStackTrace();
             return false;
         }
     }

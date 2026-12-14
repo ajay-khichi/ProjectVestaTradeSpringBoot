@@ -14,6 +14,7 @@ import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Controller;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -99,6 +100,13 @@ public class CustomerController {
         User u = (User) session.getAttribute("user");
         if (u instanceof Customer) {
             List<Order> orders = orderDao.getOrdersByCustomerId(u.getId());
+            List<Stock> allStocks = stockdao.getAllStocks();
+            Map<String, Stock> stockBySymbol = new HashMap<>();
+            if (allStocks != null) {
+                for (Stock s : allStocks) {
+                    stockBySymbol.put(s.getSymbol(), s);
+                }
+            }
             Map<String, PortfolioItem> portfolioMap = new HashMap<>();
 
             if (orders != null) {
@@ -106,7 +114,7 @@ public class CustomerController {
                     String symbol = o.getStockId();
                     PortfolioItem item = portfolioMap.getOrDefault(symbol, new PortfolioItem());
                     item.setStockSymbol(symbol);
-                    Stock stk = stockdao.getStock(symbol);
+                    Stock stk = stockBySymbol.get(symbol);
                     if (stk != null) {
                         item.setCompanyName(stk.getCompanyName());
                         item.setCurrentPrice(stk.getCurrentPrice());
@@ -302,10 +310,11 @@ public class CustomerController {
     @RequestMapping(value = "/trading", method = {RequestMethod.GET, RequestMethod.POST})
     public ModelAndView tradingpage(@RequestParam String symbol, HttpSession session) {
         Stock stk = stockdao.getStock(symbol);
-        return buildTradingView(stk, (User) session.getAttribute("user"), null, null);
+        return buildTradingView(stk, (User) session.getAttribute("user"), null, null, null, null);
     }
 
     @PostMapping("/processTrade")
+    @Transactional
     public ModelAndView processTrade(
             @RequestParam String symbol,
             @RequestParam Integer quantity,
@@ -319,42 +328,47 @@ public class CustomerController {
 
         Stock stk = stockdao.getStock(symbol);
         if (stk == null) {
-            return buildTradingView(null, u, null, "Stock not found!");
+            return buildTradingView(null, u, null, "Stock not found!", null, null);
         }
         if (quantity == null || quantity <= 0) {
-            return buildTradingView(stk, u, null, "Quantity must be at least 1.");
+            return buildTradingView(stk, u, null, "Quantity must be at least 1.", null, null);
         }
 
         OrderType type = OrderType.valueOf(tradeType);
         Wallet wallet = getOrCreateWallet(u.getId());
+        int heldQuantity = getHeldQuantity(u.getId(), symbol);
         BigDecimal totalCost = stk.getCurrentPrice().multiply(BigDecimal.valueOf(quantity));
 
         if (type == OrderType.BUY) {
             if (wallet.getBalance().compareTo(totalCost) < 0) {
                 return buildTradingView(stk, u, null,
-                        "Insufficient wallet balance. You need ₹" + totalCost + " but have ₹" + wallet.getBalance());
+                        "Insufficient wallet balance. You need ₹" + totalCost + " but have ₹" + wallet.getBalance(),
+                        wallet, heldQuantity);
             }
             if (stk.getAvailableShares() < quantity) {
                 return buildTradingView(stk, u, null,
-                        "Not enough shares available in market. Available: " + stk.getAvailableShares());
+                        "Not enough shares available in market. Available: " + stk.getAvailableShares(),
+                        wallet, heldQuantity);
             }
             stk.setAvailableShares(stk.getAvailableShares() - quantity);
             stockdao.updateStock(stk);
 
             wallet.setBalance(wallet.getBalance().subtract(totalCost));
             walletRepository.save(wallet);
+            heldQuantity += quantity;
 
         } else if (type == OrderType.SELL) {
-            int heldQuantity = getHeldQuantity(u.getId(), symbol);
             if (heldQuantity < quantity) {
                 return buildTradingView(stk, u, null,
-                        "You do not own enough shares to sell. Currently held: " + heldQuantity);
+                        "You do not own enough shares to sell. Currently held: " + heldQuantity,
+                        wallet, heldQuantity);
             }
             stk.setAvailableShares(stk.getAvailableShares() + quantity);
             stockdao.updateStock(stk);
 
             wallet.setBalance(wallet.getBalance().add(totalCost));
             walletRepository.save(wallet);
+            heldQuantity -= quantity;
         }
 
         Order order = new Order();
@@ -373,7 +387,8 @@ public class CustomerController {
 
         String actionWord = (type == OrderType.BUY) ? "Bought" : "Sold";
         return buildTradingView(stk, u,
-                actionWord + " " + quantity + " share(s) of " + stk.getSymbol() + " for ₹" + totalCost + "!", null);
+                actionWord + " " + quantity + " share(s) of " + stk.getSymbol() + " for ₹" + totalCost + "!",
+                null, wallet, heldQuantity);
     }
 
     private Wallet getOrCreateWallet(Long customerId) {
@@ -403,7 +418,8 @@ public class CustomerController {
         return heldQuantity;
     }
 
-    private ModelAndView buildTradingView(Stock stk, User u, String successMsg, String errorMsg) {
+    private ModelAndView buildTradingView(Stock stk, User u, String successMsg, String errorMsg,
+                                          Wallet preloadedWallet, Integer preloadedHeldQty) {
         ModelAndView mv = new ModelAndView("trading");
         mv.addObject("stock", stk);
         if (successMsg != null) {
@@ -413,9 +429,9 @@ public class CustomerController {
             mv.addObject("errorMsg", errorMsg);
         }
         if (u instanceof Customer) {
-            mv.addObject("wallet", getOrCreateWallet(u.getId()));
+            mv.addObject("wallet", preloadedWallet != null ? preloadedWallet : getOrCreateWallet(u.getId()));
             if (stk != null) {
-                mv.addObject("heldQuantity", getHeldQuantity(u.getId(), stk.getSymbol()));
+                mv.addObject("heldQuantity", preloadedHeldQty != null ? preloadedHeldQty : getHeldQuantity(u.getId(), stk.getSymbol()));
             }
         }
         if (stk != null) {

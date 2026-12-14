@@ -69,12 +69,11 @@ public class UserDaoImpl implements UserDao{
 	@Transactional
 	public boolean updateUser(User user) {
 		try {
-			Optional<User> op = uRepository.findByEmail(user.getEmail());
-	    	if(op.isPresent()) {
-	    		uRepository.save(user);
-	    		return true;
-	    	}
-	    	return false;
+			if (user != null && user.getId() != null) {
+				uRepository.save(user);
+				return true;
+			}
+			return false;
 		} catch (Exception e) {
 			e.printStackTrace();
 			return false;
