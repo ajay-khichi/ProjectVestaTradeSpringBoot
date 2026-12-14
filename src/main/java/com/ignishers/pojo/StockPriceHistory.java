@@ -11,8 +11,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 
-
-
 @Entity
 @Table(name = "stock_price_history")
 public class StockPriceHistory {
@@ -21,63 +19,61 @@ public class StockPriceHistory {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
-    private Long stockId;                // FK → stocks
+    @Column(name = "stock_symbol", nullable = false, length = 32)
+    private String stockSymbol;
 
     @Column(nullable = false, precision = 12, scale = 2)
-    private BigDecimal price;            // price at that moment
+    private BigDecimal price;
 
     @Column(nullable = false, updatable = false)
-    private LocalDateTime recordedAt;    // when Admin changed the price
+    private LocalDateTime recordedAt;
 
     @PrePersist
     protected void onCreate() {
-        this.recordedAt = LocalDateTime.now();
+        if (this.recordedAt == null) {
+            this.recordedAt = LocalDateTime.now();
+        }
     }
 
-	public StockPriceHistory() {
-		super();
-		// TODO Auto-generated constructor stub
-	}
+    public StockPriceHistory() {
+        super();
+    }
 
-	public StockPriceHistory(Long id, Long stockId, BigDecimal price, LocalDateTime recordedAt) {
-		super();
-		this.id = id;
-		this.stockId = stockId;
-		this.price = price;
-		this.recordedAt = recordedAt;
-	}
+    public StockPriceHistory(String stockSymbol, BigDecimal price, LocalDateTime recordedAt) {
+        this.stockSymbol = stockSymbol;
+        this.price = price;
+        this.recordedAt = recordedAt;
+    }
 
-	public Long getId() {
-		return id;
-	}
+    public Long getId() {
+        return id;
+    }
 
-	public void setId(Long id) {
-		this.id = id;
-	}
+    public void setId(Long id) {
+        this.id = id;
+    }
 
-	public Long getStockId() {
-		return stockId;
-	}
+    public String getStockSymbol() {
+        return stockSymbol;
+    }
 
-	public void setStockId(Long stockId) {
-		this.stockId = stockId;
-	}
+    public void setStockSymbol(String stockSymbol) {
+        this.stockSymbol = stockSymbol;
+    }
 
-	public BigDecimal getPrice() {
-		return price;
-	}
+    public BigDecimal getPrice() {
+        return price;
+    }
 
-	public void setPrice(BigDecimal price) {
-		this.price = price;
-	}
+    public void setPrice(BigDecimal price) {
+        this.price = price;
+    }
 
-	public LocalDateTime getRecordedAt() {
-		return recordedAt;
-	}
+    public LocalDateTime getRecordedAt() {
+        return recordedAt;
+    }
 
-	public void setRecordedAt(LocalDateTime recordedAt) {
-		this.recordedAt = recordedAt;
-	}
-    
+    public void setRecordedAt(LocalDateTime recordedAt) {
+        this.recordedAt = recordedAt;
+    }
 }

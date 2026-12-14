@@ -1,7 +1,8 @@
 package com.ignishers.controller;
 
 import java.math.BigDecimal;
-import java.math.BigInteger;
+import java.math.RoundingMode;
+import java.time.LocalDateTime;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
@@ -13,110 +14,121 @@ import org.springframework.web.servlet.ModelAndView;
 
 import com.ignishers.daoimpl.StockDaoImpl;
 import com.ignishers.pojo.Stock;
+import com.ignishers.pojo.StockPriceHistory;
+import com.ignishers.repository.StockPriceHistoryRepository;
 
 @Controller
 public class StockController {
 
-	@Autowired
-	private StockDaoImpl stockdao;
-	
-//	-----------------------------------------------------
-	@GetMapping("/amdstock")
-	public String amdstockpage() {
-	    return "amdstock";
-	}
+    @Autowired
+    private StockDaoImpl stockdao;
 
-//	-----------------------------------------------------
-	@PostMapping("/amdstock")
-	public ModelAndView amdstock(
-	        @RequestParam String symbol,
-	        @RequestParam String companyName,
-	        @RequestParam double price,
-	        @RequestParam long shares,
-	        @RequestParam String action) {
+    @Autowired
+    private StockPriceHistoryRepository priceHistoryRepository;
 
-	    ModelAndView mv;
+    @GetMapping("/amdstock")
+    public String amdstockpage() {
+        return "amdstock";
+    }
 
-	    Stock stock = stockdao.getStock(symbol);
+    @PostMapping("/amdstock")
+    public ModelAndView amdstock(
+            @RequestParam String symbol,
+            @RequestParam(required = false, defaultValue = "") String companyName,
+            @RequestParam(required = false, defaultValue = "0") double price,
+            @RequestParam(required = false, defaultValue = "0") long shares,
+            @RequestParam String action) {
 
-	    if(action.equals("Add")) {
+        String cleanSymbol = symbol != null ? symbol.trim().toUpperCase() : "";
+        if (cleanSymbol.isEmpty()) {
+            return new ModelAndView("amdstock", "msg", "Stock symbol is required.");
+        }
 
-	        Stock s = new Stock();
-	        s.setSymbol(symbol);
-	        s.setCompanyName(companyName);
-	        s.setCurrentPrice(new java.math.BigDecimal(price));
-	        s.setPreviousClose(new java.math.BigDecimal(price));
-	        s.setAvailableShares(shares);
+        Stock stock = stockdao.getStock(cleanSymbol);
 
-	        if(stockdao.addStock(s))
-	            mv = new ModelAndView("amdstock","msg","Stock Added");
-	        else
-	            mv = new ModelAndView("amdstock","msg","Stock Not Added");
-	    }
+        if ("Add".equals(action)) {
+            if (price <= 0 || shares < 0 || companyName.isBlank()) {
+                return new ModelAndView("amdstock", "msg", "Please enter valid company name, positive price, and shares.");
+            }
+            BigDecimal bdPrice = BigDecimal.valueOf(price).setScale(2, RoundingMode.HALF_UP);
+            Stock s = new Stock();
+            s.setSymbol(cleanSymbol);
+            s.setCompanyName(companyName.trim());
+            s.setCurrentPrice(bdPrice);
+            s.setPreviousClose(bdPrice);
+            s.setAvailableShares(shares);
 
-	    else if(action.equals("Update")) {
+            if (stockdao.addStock(s)) {
+                priceHistoryRepository.save(new StockPriceHistory(cleanSymbol, bdPrice, LocalDateTime.now()));
+                return new ModelAndView("amdstock", "msg", "Stock " + cleanSymbol + " added successfully.");
+            }
+            return new ModelAndView("amdstock", "msg", "Stock " + cleanSymbol + " already exists or could not be added.");
+        }
 
-	        if(stock!=null) {
-	            stock.setCompanyName(companyName);
-	            stock.setCurrentPrice(new java.math.BigDecimal(price));
-	            stock.setAvailableShares(shares);
+        if ("Update".equals(action)) {
+            if (stock != null) {
+                if (price <= 0) {
+                    return new ModelAndView("amdstock", "msg", "Price must be greater than zero.");
+                }
+                BigDecimal bdPrice = BigDecimal.valueOf(price).setScale(2, RoundingMode.HALF_UP);
+                if (!companyName.isBlank()) {
+                    stock.setCompanyName(companyName.trim());
+                }
+                stock.setPreviousClose(stock.getCurrentPrice());
+                stock.setCurrentPrice(bdPrice);
+                stock.setAvailableShares(shares);
 
-	            stockdao.updateStock(stock);
+                stockdao.updateStock(stock);
+                priceHistoryRepository.save(new StockPriceHistory(cleanSymbol, bdPrice, LocalDateTime.now()));
+                return new ModelAndView("amdstock", "msg", "Stock " + cleanSymbol + " updated successfully.");
+            }
+            return new ModelAndView("amdstock", "msg", "Stock not found: " + cleanSymbol);
+        }
 
-	            mv = new ModelAndView("amdstock","msg","Stock Updated");
-	        }
-	        else {
-	            mv = new ModelAndView("amdstock","msg","Stock Not Found");
-	        }
-	    }
+        if ("Delete".equals(action)) {
+            if (stock != null && stockdao.deleteStock(stock)) {
+                return new ModelAndView("amdstock", "msg", "Stock " + cleanSymbol + " deleted successfully.");
+            }
+            return new ModelAndView("amdstock", "msg", "Stock not found: " + cleanSymbol);
+        }
 
-	    else if(action.equals("Delete")) {
+        return new ModelAndView("amdstock");
+    }
 
-	        if(stockdao.deleteStock(stock))
-	            mv = new ModelAndView("amdstock","msg","Stock Deleted");
-	        else
-	            mv = new ModelAndView("amdstock","msg","Stock Not Found");
-	    }
+    @PostMapping("/getstockdetail")
+    public ModelAndView getstock(@RequestParam String symbol) {
+        Stock stock = stockdao.getStock(symbol != null ? symbol.trim().toUpperCase() : "");
+        if (stock == null) {
+            return new ModelAndView("getstock", "msg", "Stock not found.");
+        }
+        return new ModelAndView("getstk", "stk", stock);
+    }
 
-	    else {
-	        mv = new ModelAndView("amdstock");
-	    }
+    @PostMapping("/updateStockPrice")
+    public ModelAndView updateStockPrice(
+            @RequestParam String symbol,
+            @RequestParam BigDecimal newPrice,
+            Model model) {
 
-	    return mv;
-	}
-	
-//	-----------------------------------------------------
-	@PostMapping("/getstockdetail")
-	public ModelAndView getstock(@RequestParam String symbol) {
+        ModelAndView mv = new ModelAndView("adminhome");
+        Stock stk = stockdao.getStock(symbol);
 
-	    Stock stock = stockdao.getStock(symbol);
-
-	    if(stock == null)
-	        return new ModelAndView("getstock","msg","Stock Not Found");
-
-	    return new ModelAndView("getstk","stk",stock);
-	}
-	
-	@PostMapping("/updateStockPrice")
-	public ModelAndView updateStockPrice(
-			@RequestParam String symbol,
-			@RequestParam BigDecimal newPrice,
-			Model model) {
-		ModelAndView mv= null;
-		Stock stk = stockdao.getStock(symbol);
-		stk.setPreviousClose(stk.getCurrentPrice());
-		stk.setCurrentPrice(newPrice);
-		mv =  new ModelAndView("adminhome");
-		if(stockdao.updateStock(stk)) {
-			mv.addObject("msg1", "Stock Price Updated Successfully.");
-			
-		}
-		else {
-			mv.addObject("msg1", "Stock Price Could Not Be Updated!");
-		}
-		mv.addObject("stocks" ,stockdao.getAllStocks());
-		return mv;
-	}
-	
-	
+        if (stk == null) {
+            mv.addObject("msg1", "Stock not found: " + symbol);
+        } else if (newPrice == null || newPrice.compareTo(BigDecimal.ZERO) <= 0) {
+            mv.addObject("msg1", "New price must be greater than ₹0.");
+        } else {
+            BigDecimal scaledPrice = newPrice.setScale(2, RoundingMode.HALF_UP);
+            stk.setPreviousClose(stk.getCurrentPrice());
+            stk.setCurrentPrice(scaledPrice);
+            if (stockdao.updateStock(stk)) {
+                priceHistoryRepository.save(new StockPriceHistory(stk.getSymbol(), scaledPrice, LocalDateTime.now()));
+                mv.addObject("msg1", "Price updated for " + stk.getSymbol() + " to ₹" + scaledPrice);
+            } else {
+                mv.addObject("msg1", "Stock price could not be updated.");
+            }
+        }
+        mv.addObject("stocks", stockdao.getAllStocks());
+        return mv;
+    }
 }

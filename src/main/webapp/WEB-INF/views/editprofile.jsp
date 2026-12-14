@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css"/>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"/>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=DM+Mono:wght@300;400;500&display=swap"/>
-  <link rel="stylesheet" href="css/style.css"/>
+  <link rel="stylesheet" href="${pageContext.request.contextPath}/css/style.css"/>
   <style>
     .profile-card {
       border: none;
@@ -121,7 +121,7 @@
             </div>
           <% } %>
 
-          <form id="pwdForm" action="/updatePassword" method="post">
+          <form id="pwdForm" action="${pageContext.request.contextPath}/updatePassword" method="post">
             <div class="mb-3">
               <label for="newPassword" class="form-label fw-semibold">New Password</label>
               <div class="input-group">
@@ -179,14 +179,14 @@
             </div>
           <% } %>
 
-          <form id="dpForm" action="/updateDP" method="post" enctype="multipart/form-data">
+          <form id="dpForm" action="${pageContext.request.contextPath}/updateDP" method="post" enctype="multipart/form-data">
 
             <!-- Current / Preview image -->
             <div class="dp-preview-wrap">
               <div class="dp-placeholder" id="dpPlaceholder">
                 <i class="bi bi-person-fill"></i>
               </div>
-              <img id="dpPreview" src="/dp/<%=currentDp%>" alt="Preview"/>
+              <img id="dpPreview" src="${pageContext.request.contextPath}/dp/<%=currentDp%>" alt="Preview"/>
               <span class="text-muted small" id="dpFileName">No file chosen</span>
             </div>
 
@@ -248,7 +248,7 @@
 <%@include file="footer.jsp" %>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
-<script src="js/main.js"></script>
+<script src="${pageContext.request.contextPath}/js/main.js"></script>
 <script>
   /* ── Password toggle ── */
   document.getElementById('togglePwd').addEventListener('click', function () {

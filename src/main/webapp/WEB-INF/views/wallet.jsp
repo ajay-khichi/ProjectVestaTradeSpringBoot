@@ -8,57 +8,80 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css"/>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"/>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=DM+Mono:wght@300;400;500&display=swap"/>
-  <link rel="stylesheet" href="css/style.css"/>
+  <link rel="stylesheet" href="${pageContext.request.contextPath}/css/style.css"/>
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 </head>
 <body>
 
 <%@include file="headeruser.jsp" %>
 
+<%
+  String msg1 = (String) request.getAttribute("msg");
+  String errorMsg = (String) request.getAttribute("errorMsg");
+  Wallet w = (Wallet) request.getAttribute("wallet");
+  String rzpKey = (String) request.getAttribute("razorpayKeyId");
+  boolean hasRazorpay = (rzpKey != null && !rzpKey.isBlank());
+%>
+
 <div class="container py-5">
   <div class="row justify-content-center">
-    <div class="col-md-6">
-      <div class="card shadow-sm text-center">
-        <div class="card-header bg-dark text-white text-center">
-          <h4 class="mb-0">My Wallet Account</h4>
-        </div>
-        <div class="card-body py-5">
-          <%
-             String msg1 = (String) request.getAttribute("msg");
-             if (msg1 != null) {
-          %>
-             <div class="alert alert-info"><%=msg1%></div>
-          <% } %>
+    <div class="col-md-7 col-lg-6">
+      <div class="card text-center p-4 p-md-5">
+        <span class="section-tag mb-2">TRADING WALLET</span>
 
-          <%
-             Wallet w = (Wallet) request.getAttribute("wallet");
-             if (w != null) {
-          %>
-          <h1 class="display-3 text-success">₹<%=w.getBalance()%></h1>
-          <p class="text-muted mb-5">Available Trading Balance</p>
+        <% if (msg1 != null) { %>
+          <div class="alert alert-success alert-dismissible fade show text-start" role="alert">
+            <i class="bi bi-check-circle-fill me-1"></i> <%=msg1%>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+          </div>
+        <% } %>
+        <% if (errorMsg != null) { %>
+          <div class="alert alert-danger alert-dismissible fade show text-start" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-1"></i> <%=errorMsg%>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+          </div>
+        <% } %>
 
-          <form action="addFunds" id="paymentForm" method="post" class="mt-4">
+        <% if (w != null) { %>
+          <h1 class="display-4 fw-bold mono text-green mb-1">₹<%=w.getBalance()%></h1>
+          <p class="text-muted mb-4">Available Margin &amp; Trading Balance</p>
+
+          <!-- Quick amount chips -->
+          <div class="d-flex justify-content-center gap-2 mb-3 flex-wrap">
+            <button type="button" class="btn-trade" onclick="setAddAmount(1000)">+₹1,000</button>
+            <button type="button" class="btn-trade" onclick="setAddAmount(5000)">+₹5,000</button>
+            <button type="button" class="btn-trade" onclick="setAddAmount(25000)">+₹25,000</button>
+          </div>
+
+          <form action="${pageContext.request.contextPath}/addFunds" id="paymentForm" method="post" class="mt-2">
+            <label class="form-label text-start">Deposit Funds</label>
             <div class="input-group mb-3">
               <span class="input-group-text">₹</span>
-              <input type="number" class="form-control form-control-lg" name="amount" id="amount" placeholder="Amount to add" min="1" required>
-              <button class="btn btn-primary" type="submit">Add Funds</button>
+              <input type="number" class="form-control form-control-lg mono" name="amount" id="amount"
+                     placeholder="Enter deposit amount" min="1" step="0.01" required>
+              <button class="btn btn-primary fw-semibold" type="submit">
+                <%= hasRazorpay ? "Pay via Razorpay" : "Add Demo Funds" %>
+              </button>
             </div>
           </form>
 
-          <form action="withdrawFunds" method="post" class="mt-4">
-            <div class="input-group mb-3">
+          <form action="${pageContext.request.contextPath}/withdrawFunds" method="post" class="mt-4">
+            <label class="form-label text-start">Withdraw Funds</label>
+            <div class="input-group mb-2">
               <span class="input-group-text">₹</span>
-              <input type="number" class="form-control form-control-lg" name="amount" placeholder="Amount to withdraw" min="1" required>
-              <button class="btn btn-warning" type="submit">Withdraw</button>
+              <input type="number" class="form-control form-control-lg mono" name="amount"
+                     placeholder="Enter withdrawal amount" min="1" step="0.01" required>
+              <button class="btn btn-outline-danger fw-semibold" type="submit">Withdraw</button>
             </div>
           </form>
-          <% } else { %>
-              <div class="alert alert-danger">Error loading wallet information. Please contact support.</div>
-              <form action="/addFunds" method="post" class="mt-4">
-                 <button class="btn btn-primary" type="submit">Initialize Wallet</button>
-              </form>
-          <% } %>
-        </div>
+
+          <div class="sec-badge mt-4">
+            <i class="bi bi-shield-check-fill"></i>
+            <%= hasRazorpay ? "Secured by Razorpay Checkout" : "Sandbox Mode — Instant Demo Deposits Enabled" %>
+          </div>
+        <% } else { %>
+          <div class="alert alert-danger">Unable to load wallet details. Please sign in again.</div>
+        <% } %>
       </div>
     </div>
   </div>
@@ -66,40 +89,47 @@
 
 <%@include file="footer.jsp" %>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
-<script src="js/main.js"></script>
+<script src="${pageContext.request.contextPath}/js/main.js"></script>
 <script>
-        document.getElementById("paymentForm").addEventListener("submit", function (e) {
-            e.preventDefault();
+  function setAddAmount(val) {
+    document.getElementById('amount').value = val;
+  }
 
-            const amount = document.getElementById("amount").value;
+  const razorpayKey = "<%= hasRazorpay ? rzpKey : "" %>";
+  if (razorpayKey) {
+    document.getElementById("paymentForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      const amount = document.getElementById("amount").value;
 
-            fetch("${pageContext.request.contextPath}/order/create", {
-                method: "POST",
-                headers: { "Content-Type": "application/x-www-form-urlencoded" },
-                body: "amount=" + amount
-            })
-            .then(res => {
-                if (!res.ok) throw new Error("Server error: " + res.status);
-                return res.json();
-            })
-            .then(order => {
-                const options = {
-                    key: "rzp_test_SQc4j5P0Dh1RxX",
-                    amount: order.amount,
-                    currency: "INR",
-                    name: "VestaTrade Pvt. Ltd.",
-                    order_id: order.id,
-                    handler: function (response) {
-                        //alert("Payment successful! Payment ID: " + response.razorpay_payment_id);
-                    	window.location="addFunds?amount="+document.getElementById("amount").value;
-                    }
-                };
-
-                const rzp1 = new Razorpay(options);
-                rzp1.open();
-            })
-            .catch(err => alert("Error creating order: " + err));
-        });
-    </script>
+      fetch("${pageContext.request.contextPath}/order/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: "amount=" + encodeURIComponent(amount)
+      })
+      .then(res => {
+        if (!res.ok) throw new Error("Payment gateway unavailable");
+        return res.json();
+      })
+      .then(order => {
+        const options = {
+          key: razorpayKey,
+          amount: order.amount,
+          currency: "INR",
+          name: "VestaTrade Pvt. Ltd.",
+          order_id: order.id,
+          handler: function () {
+            window.location = "${pageContext.request.contextPath}/addFunds?amount=" + encodeURIComponent(amount);
+          }
+        };
+        const rzp1 = new Razorpay(options);
+        rzp1.open();
+      })
+      .catch(() => {
+        // Fallback to direct deposit if Razorpay order creation fails in sandbox
+        e.target.submit();
+      });
+    });
+  }
+</script>
 </body>
 </html>

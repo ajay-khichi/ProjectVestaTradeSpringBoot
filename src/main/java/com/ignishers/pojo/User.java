@@ -49,8 +49,12 @@ public abstract class User {
 
     @PrePersist
     protected void onCreate() {
-        this.accountStatus = AccountStatus.PENDING;
-        
+        if (this.accountStatus == null) {
+            this.accountStatus = AccountStatus.PENDING;
+        }
+        if (this.imgPath == null || this.imgPath.isBlank()) {
+            this.imgPath = "defaultImage.png";
+        }
     }
 
     // constructors

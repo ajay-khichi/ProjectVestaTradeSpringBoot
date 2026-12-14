@@ -27,7 +27,9 @@ public class Wallet {
 
     @PrePersist
     protected void onCreate() {
-        this.balance = BigDecimal.ZERO;
+        if (this.balance == null) {
+            this.balance = BigDecimal.ZERO;
+        }
     }
 
 	public Wallet() {
