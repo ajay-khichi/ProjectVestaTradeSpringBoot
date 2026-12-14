@@ -2,7 +2,6 @@ services:
   - type: web
     name: vestatrade
     runtime: docker
-    region: singapore
     plan: free
     dockerfilePath: ./Dockerfile
     healthCheckPath: /health
