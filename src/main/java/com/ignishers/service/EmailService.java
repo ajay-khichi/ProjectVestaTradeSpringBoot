@@ -41,6 +41,9 @@ public class EmailService {
     @Value("${app.mail.sender:}")
     private String rawSenderEmail;
 
+    @Value("${app.mail.username:}")
+    private String rawSmtpUsername;
+
     @Value("${app.mail.password:}")
     private String rawAppPassword;
 
@@ -65,11 +68,15 @@ public class EmailService {
             return;
         }
         String sender = clean(rawSenderEmail);
+        String smtpUser = clean(rawSmtpUsername);
+        if (smtpUser.isEmpty()) {
+            smtpUser = sender;
+        }
         String password = clean(rawAppPassword);
         String cc = clean(rawCcEmail);
 
-        if (sender.isEmpty() || password.isEmpty()) {
-            log.warn("Email not configured (SENDER_EMAIL or GMAIL_APP_PASSWORD missing in .env). Skipping '{}' to {}",
+        if (sender.isEmpty() || smtpUser.isEmpty() || password.isEmpty()) {
+            log.warn("Email not configured (SENDER_EMAIL, MAIL_USERNAME, or MAIL_PASSWORD/GMAIL_APP_PASSWORD missing). Skipping '{}' to {}",
                     subject, toEmail);
             return;
         }
@@ -87,10 +94,12 @@ public class EmailService {
         props.put("mail.smtp.timeout", "5000");
         props.put("mail.smtp.writetimeout", "5000");
 
+        final String authUser = smtpUser;
+        final String authPass = password;
         Session session = Session.getInstance(props, new Authenticator() {
             @Override
             protected PasswordAuthentication getPasswordAuthentication() {
-                return new PasswordAuthentication(sender, password);
+                return new PasswordAuthentication(authUser, authPass);
             }
         });
 
